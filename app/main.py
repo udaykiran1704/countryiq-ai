@@ -36,11 +36,17 @@ app.add_middleware(
 app.include_router(query_router)
 
 STATIC_DIR = Path(__file__).parent / "static"
+DOCS_DIR = Path(__file__).parent.parent / "docs"
 
 
 @app.get("/", include_in_schema=False)
 async def serve_frontend():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/architecture", include_in_schema=False)
+async def serve_architecture():
+    return FileResponse(DOCS_DIR / "architecture.html")
 
 
 @app.get("/health", tags=["health"])
