@@ -1,0 +1,17 @@
+__pycache__
+*.pyc
+.env
+.env.local
+.git
+.gitignore
+.vscode
+.idea
+venv
+.venv
+tests
+*.md
+*.docx
+.pytest_cache
+htmlcov
+.coverage
+.ruff_cache
