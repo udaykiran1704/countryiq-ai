@@ -36,7 +36,11 @@ async def identify_intent(state: AgentState) -> AgentState:
             HumanMessage(content=f"User question: {question}"),
         ]
         response = await llm.ainvoke(messages)
-        content = response.content.strip()
+        raw = response.content
+        content = raw if isinstance(raw, str) else "".join(
+            p.get("text", "") if isinstance(p, dict) else str(p) for p in raw
+        )
+        content = content.strip()
 
         if content.startswith("```"):
             content = content.split("```")[1]
@@ -142,9 +146,13 @@ async def synthesize_answer(state: AgentState) -> AgentState:
             ),
         ]
         response = await llm.ainvoke(messages)
+        raw = response.content
+        answer = raw if isinstance(raw, str) else "".join(
+            p.get("text", "") if isinstance(p, dict) else str(p) for p in raw
+        )
         return {
             **state,
-            "answer": response.content.strip(),
+            "answer": answer.strip(),
         }
     except Exception as exc:
         logger.error("Synthesis failed: %s", exc)

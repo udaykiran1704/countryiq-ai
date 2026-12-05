@@ -1,3 +1,6 @@
+import json
+import logging
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
@@ -10,7 +13,34 @@ from app.utils.exceptions import (
     CountryNotFoundError,
 )
 
+logger = logging.getLogger(__name__)
+
 FIELDS = "name,capital,population,currencies,region,subregion,languages,cca3,flags,flag"
+DATA_FILE = Path(__file__).parent.parent / "data" / "countries.json"
+
+_local_countries: list[dict] | None = None
+
+
+def _load_local_data() -> list[dict]:
+    global _local_countries
+    if _local_countries is None:
+        with open(DATA_FILE, encoding="utf-8") as f:
+            _local_countries = json.load(f)
+        logger.info("Loaded %d countries from local dataset", len(_local_countries))
+    return _local_countries
+
+
+def _search_local(country_name: str) -> list[dict]:
+    countries = _load_local_data()
+    query = country_name.strip().lower()
+    matches = []
+    for c in countries:
+        name_data = c.get("name", {})
+        common = (name_data.get("common") or "").lower()
+        official = (name_data.get("official") or "").lower()
+        if query in common or query in official:
+            matches.append(c)
+    return matches
 
 
 class CountryService:
@@ -20,9 +50,18 @@ class CountryService:
     async def _get_client(self) -> httpx.AsyncClient:
         if self._external_client:
             return self._external_client
-        return httpx.AsyncClient(timeout=settings.COUNTRY_API_TIMEOUT)
+        return httpx.AsyncClient(timeout=settings.COUNTRY_API_TIMEOUT, follow_redirects=True)
 
     async def get_country(self, country_name: str) -> list[CountryInfo]:
+        try:
+            return await self._get_country_from_api(country_name)
+        except (CountryNotFoundError, AmbiguousCountryError):
+            raise
+        except Exception:
+            logger.info("REST Countries API unavailable, using local dataset")
+            return self._get_country_local(country_name)
+
+    async def _get_country_from_api(self, country_name: str) -> list[CountryInfo]:
         encoded_name = quote(country_name.strip(), safe="")
         url = f"{settings.COUNTRY_API_BASE_URL}/name/{encoded_name}"
         params = {"fields": FIELDS}
@@ -74,6 +113,16 @@ class CountryService:
         finally:
             if should_close:
                 await client.aclose()
+
+    def _get_country_local(self, country_name: str) -> list[CountryInfo]:
+        matches = _search_local(country_name)
+
+        if not matches:
+            raise CountryNotFoundError(
+                f"Country '{country_name}' not found."
+            )
+
+        return [CountryInfo.from_api(item) for item in matches]
 
     async def search_country(self, country_name: str) -> CountryInfo:
         results = await self.get_country(country_name)

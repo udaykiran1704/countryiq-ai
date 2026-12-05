@@ -80,7 +80,7 @@ async def test_country_api_timeout():
     async with httpx.AsyncClient(transport=transport) as client:
         service = CountryService(client=client)
         with pytest.raises(CountryAPIError, match="timed out"):
-            await service.get_country("Germany")
+            await service._get_country_from_api("Germany")
 
 
 @pytest.mark.asyncio
@@ -92,7 +92,7 @@ async def test_country_api_server_error():
     async with httpx.AsyncClient(transport=transport) as client:
         service = CountryService(client=client)
         with pytest.raises(CountryAPIError, match="500"):
-            await service.get_country("Germany")
+            await service._get_country_from_api("Germany")
 
 
 @pytest.mark.asyncio
@@ -136,7 +136,7 @@ async def test_unexpected_response_format():
     async with httpx.AsyncClient(transport=transport) as client:
         service = CountryService(client=client)
         with pytest.raises(CountryAPIError, match="Unexpected"):
-            await service.get_country("Germany")
+            await service._get_country_from_api("Germany")
 
 
 @pytest.mark.asyncio

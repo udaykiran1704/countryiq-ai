@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     COUNTRY_API_TIMEOUT: float = 10.0
 
     LLM_PROVIDER: str = "gemini"
-    LLM_MODEL: str = "gemini-2.0-flash"
+    LLM_MODEL: str = "gemini-3.5-flash-lite"
     LLM_TEMPERATURE: float = 0.0
     LLM_API_KEY: str | None = None
 
