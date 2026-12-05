@@ -55,8 +55,8 @@ class CountryService:
             return await self._get_country_from_api(country_name)
         except (CountryNotFoundError, AmbiguousCountryError):
             raise
-        except Exception:
-            logger.info("REST Countries API unavailable, using local dataset")
+        except Exception as exc:
+            logger.info("REST Countries API unavailable (%s), using local dataset", exc)
             return self._get_country_local(country_name)
 
     async def _get_country_from_api(self, country_name: str) -> list[CountryInfo]:
@@ -81,27 +81,33 @@ class CountryService:
             response.raise_for_status()
             payload = response.json()
 
-            # v5 API wraps data in {"success": true, "data": [...]}
+            # v5 API wraps data in {"data": {"objects": [...]}}
             if isinstance(payload, dict):
-                if payload.get("success") is False:
-                    errors = payload.get("errors", [])
+                if payload.get("errors"):
+                    errors = payload["errors"]
                     msg = errors[0].get("message", "API error") if errors else "API error"
                     raise CountryAPIError(msg)
-                data_list = payload.get("data")
-                if data_list is None:
+                data_wrapper = payload.get("data")
+                if data_wrapper is None:
                     raise CountryAPIError("No data returned from API.")
-                if not isinstance(data_list, list):
-                    data_list = [data_list]
-                payload = data_list
+                if isinstance(data_wrapper, dict):
+                    payload = data_wrapper.get("objects") or []
+                elif isinstance(data_wrapper, list):
+                    payload = data_wrapper
+                else:
+                    raise CountryAPIError("Unexpected API response format.")
 
             if not isinstance(payload, list):
                 raise CountryAPIError("Unexpected API response format.")
 
-            results = [
-                CountryInfo.from_api(item)
-                for item in payload
-                if isinstance(item, dict)
-            ]
+            results = []
+            for item in payload:
+                if isinstance(item, dict):
+                    try:
+                        results.append(CountryInfo.from_api(item))
+                    except Exception as parse_exc:
+                        logger.error("Failed to parse country item: %s", parse_exc)
+                        raise
 
             if not results:
                 raise CountryNotFoundError(
@@ -121,6 +127,7 @@ class CountryService:
                 f"Country API returned HTTP {exc.response.status_code}."
             ) from exc
         except (httpx.RequestError, ValueError) as exc:
+            logger.error("Country API parsing error: %s: %s", type(exc).__name__, exc)
             raise CountryAPIError(
                 "Unable to retrieve country information."
             ) from exc
