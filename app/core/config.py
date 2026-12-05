@@ -8,7 +8,8 @@ class Settings(BaseSettings):
     APP_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
 
-    COUNTRY_API_BASE_URL: str = "https://restcountries.com/v3.1"
+    COUNTRY_API_BASE_URL: str = "https://api.restcountries.com/countries/v5"
+    COUNTRY_API_KEY: str | None = None
     COUNTRY_API_TIMEOUT: float = 10.0
 
     LLM_PROVIDER: str = "gemini"

@@ -1,7 +1,6 @@
 import json
 import logging
 from pathlib import Path
-from urllib.parse import quote
 
 import httpx
 
@@ -15,7 +14,6 @@ from app.utils.exceptions import (
 
 logger = logging.getLogger(__name__)
 
-FIELDS = "name,capital,population,currencies,region,subregion,languages,cca3,flags,flag"
 DATA_FILE = Path(__file__).parent.parent / "data" / "countries.json"
 
 _local_countries: list[dict] | None = None
@@ -62,15 +60,18 @@ class CountryService:
             return self._get_country_local(country_name)
 
     async def _get_country_from_api(self, country_name: str) -> list[CountryInfo]:
-        encoded_name = quote(country_name.strip(), safe="")
-        url = f"{settings.COUNTRY_API_BASE_URL}/name/{encoded_name}"
-        params = {"fields": FIELDS}
+        url = settings.COUNTRY_API_BASE_URL
+        params = {"q": country_name.strip()}
+        headers = {}
+
+        if settings.COUNTRY_API_KEY:
+            headers["Authorization"] = f"Bearer {settings.COUNTRY_API_KEY}"
 
         client = await self._get_client()
         should_close = self._external_client is None
 
         try:
-            response = await client.get(url, params=params)
+            response = await client.get(url, params=params, headers=headers)
 
             if response.status_code == 404:
                 raise CountryNotFoundError(
@@ -79,6 +80,19 @@ class CountryService:
 
             response.raise_for_status()
             payload = response.json()
+
+            # v5 API wraps data in {"success": true, "data": [...]}
+            if isinstance(payload, dict):
+                if payload.get("success") is False:
+                    errors = payload.get("errors", [])
+                    msg = errors[0].get("message", "API error") if errors else "API error"
+                    raise CountryAPIError(msg)
+                data_list = payload.get("data")
+                if data_list is None:
+                    raise CountryAPIError("No data returned from API.")
+                if not isinstance(data_list, list):
+                    data_list = [data_list]
+                payload = data_list
 
             if not isinstance(payload, list):
                 raise CountryAPIError("Unexpected API response format.")
